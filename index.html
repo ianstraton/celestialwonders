@@ -1,0 +1,43 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Celestial wonders</title><link rel="manifest" href="manifest.json">
+<style>
+:root{--bg:#0d1630;--fg:#e8ecf5;--dim:#98a5c4;--line:#2a375c;--hi:#f2c14e}
+.red{--bg:#000;--fg:#e0342a;--dim:#9c241d;--line:#3d0d0a;--hi:#ff4b3e}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.4 system-ui,sans-serif}
+header{position:sticky;top:0;background:var(--bg);padding:8px;border-bottom:1px solid var(--line)}
+input,select,button,textarea{background:var(--bg);color:var(--fg);border:1px solid var(--line);border-radius:4px;padding:7px;font:inherit}
+.f{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}#q{width:100%;box-sizing:border-box}.f input{width:7em}
+details{border-bottom:1px solid var(--line);padding:8px 12px}summary{list-style:none}summary b{font:600 1.15em Georgia,serif;color:var(--hi)}
+small,dt,footer{color:var(--dim)}dl{display:grid;grid-template-columns:auto 1fr;gap:2px 12px}dd{margin:0}textarea{width:100%;box-sizing:border-box}footer{padding:12px}
+</style></head><body>
+<header><input id="q" placeholder="Search name, M or NGC number">
+<div class="f"><select id="ty"><option value="">All types</option></select><select id="co"><option value="">All constellations</option></select><select id="sc"><option value="">Any scope</option><option>80mm</option><option>VMC200L</option><option>C14</option></select>
+<select id="so"><option value="alt">Highest now</option><option value="n">Name</option><option value="no">Book number</option><option value="m">Brightest</option><option value="sb">Surface brightness</option><option value="s">Largest</option><option value="r">Right ascension</option><option value="d">Southernmost</option><option value="t">Type</option></select>
+<label>Max mag <input id="mm" type="number" step="0.5"></label><label>North limit ° <input id="nl" type="number" value="7.5"></label>
+<label><input type="checkbox" id="up" style="width:auto">Above 20° now</label><label><input type="checkbox" id="un" style="width:auto">Not yet seen</label><button id="red">Red light</button></div><small id="count"></small></header>
+<main id="list"></main>
+<footer><button id="ex">Save backup of ticks and notes</button> <label>Restore backup <input type="file" id="im" accept=".json"></label><p>Numbered objects are confirmed from the book; the rest come from its index. Data: OpenNGC by Mattia Verga, CC BY-SA 4.0.</p></footer>
+<script src="data.js"></script><script src="book.js"></script><script>
+const $=i=>document.getElementById(i),LAT=-45.1,LON=168.7,R=Math.PI/180;
+let log={};try{log=JSON.parse(localStorage.log||'{}')}catch(e){}
+const save=()=>{try{localStorage.log=JSON.stringify(log)}catch(e){alert('Could not save on this device')}};
+function alt(o){const j=Date.now()/864e5+2440587.5-2451545,h=(280.46061837+360.98564736629*j+LON-o.r*15)*R;return Math.asin(Math.sin(o.d*R)*Math.sin(LAT*R)+Math.cos(o.d*R)*Math.cos(LAT*R)*Math.cos(h))/R}
+function scope(o){if(o.sc)return o.sc;if(o.s>35)return'80mm';if(/Planetary|Globular/.test(o.t)||o.m>11||o.sb>22||(o.s&&o.s<4))return'C14';return'VMC200L'}
+const hm=(v,u)=>{const t=Math.round(Math.abs(v)*60);return(v<0?'−':'')+Math.floor(t/60)+u+String(t%60).padStart(2,'0')+(u=='h'?'m':'′')};
+const esc=s=>String(s).replace(/[&<>"]/g,c=>'&#'+c.charCodeAt(0)+';');
+for(const[id,k]of[['ty','t'],['co','c']])[...new Set(DATA.map(o=>o[k]))].sort().forEach(v=>$(id).add(new Option(v)));
+function draw(){const q=$('q').value.toLowerCase().replace(/\s/g,''),mm=parseFloat($('mm').value),nl=parseFloat($('nl').value),k=$('so').value;
+let l=DATA.map(o=>(o.h=alt(o),o)).filter(o=>{const names=[o.n,...o.a].map(x=>x.toLowerCase().replace(/\s/g,''));
+return(!q||names.some(x=>/^(m|ngc|ic)\d+$/.test(q)?x==q:x.includes(q)))&&(!$('ty').value||o.t==$('ty').value)&&(!$('co').value||o.c==$('co').value)&&(!$('sc').value||scope(o)==$('sc').value)&&(isNaN(mm)||(o.m!=null&&o.m<=mm))&&(isNaN(nl)||o.d<=nl)&&(!$('up').checked||o.h>=20)&&(!$('un').checked||!log[o.n]?.seen)});
+const down=k=='alt'||k=='s',key=o=>k=='alt'?o.h:o[k];
+l.sort((a,b)=>{const x=key(a),y=key(b);if(x==null)return y==null?0:1;if(y==null)return-1;const c=typeof x=='string'?x.localeCompare(y,undefined,{numeric:true}):x-y;return down?-c:c});
+$('count').textContent=l.length+' objects';
+$('list').innerHTML=l.map(o=>`<details data-n="${o.n}"><summary><b>${log[o.n]?.seen?'✓ ':''}${o.no?'#'+o.no+' ':''}${esc([o.n,...o.a].slice(0,2).join(', '))}</b><br>${o.t} in ${o.c}<br><small>Mag ${o.m??'?'}, SB ${o.sb??'n/a'}, ${o.s?o.s+'′':'size ?'}, alt ${Math.round(o.h)}°, ${scope(o)}</small></summary><dl>
+${o.no?`<dt>Book<dd>Object ${o.no}, page ${o.pg}<dt>Tip<dd>${esc(o.tip)}`:'<dt>Book<dd>not yet confirmed'}<dt>Other names<dd>${esc(o.a.join(', ')||'none')}<dt>RA<dd>${hm(o.r,'h')}<dt>Dec<dd>${hm(o.d,'°')}<dt>Magnitude<dd>${o.m??'not listed'}${o.b?' (blue)':''}<dt>Size<dd>${o.s?o.s+'′'+(o.s2?' × '+o.s2+'′':''):'not listed'}<dt>Surface brightness<dd>${o.sb?o.sb+' mag/arcsec² (average)':'not available'}<dt>Suggested scope<dd>${scope(o)}</dl>
+<label><input type="checkbox" class="seen" ${log[o.n]?.seen?'checked':''}> Seen</label><textarea class="note" placeholder="Your notes">${esc(log[o.n]?.note||'')}</textarea></details>`).join('')||'<p style="padding:12px">No matches. Clear a filter or raise the limits.</p>'}
+$('list').addEventListener('change',e=>{const n=e.target.closest('details').dataset.n;log[n]=log[n]||{};if(e.target.className=='seen')log[n].seen=e.target.checked;else log[n].note=e.target.value;save()});
+document.querySelector('header').addEventListener('input',draw);
+$('red').onclick=()=>document.body.classList.toggle('red');
+$('ex').onclick=()=>{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(log)]));a.download='sky-log.json';a.click()};
+$('im').onchange=async e=>{try{Object.assign(log,JSON.parse(await e.target.files[0].text()));save();draw()}catch(x){alert('That file is not a backup from this app')}};
+draw();if('serviceWorker'in navigator)navigator.serviceWorker.register('sw.js');
+</script></body></html>
